@@ -540,6 +540,7 @@ input[type=number]{width:6.5em;text-align:right}
     <div class="field"><label for="tr">Instrument</label><select id="tr"><option value="0">C · klingend notiert</option><option value="2">B · Trompete, Kornett, Flügelhorn, Klarinette</option><option value="14">B · Tenorhorn, Bariton, Euphonium, Tenorsax (Violinschl.)</option><option value="9">Es · Altsax, Althorn</option><option value="-3">Es · Es-Kornett, Es-Klarinette</option><option value="21">Es · Baritonsax</option><option value="7">F · Horn</option><option value="3">A · A-Klarinette</option></select></div>
     <div class="field"><label for="temp">Stimmung</label><select id="temp"><option value="et">Gleichstufig</option><option value="rein">Rein</option><option value="pyth">Pythagoreisch</option></select><select id="key" aria-label="Grundton der Stimmung"></select></div>
     <div class="field"><label for="react">Reaktion der Nadel</label><select id="react"><option value="schneller">etwas schneller</option><option value="std">ruhig (Standard)</option><option value="ruhiger">noch ruhiger</option></select></div>
+    <div class="field"><label class="sw"><input type="checkbox" id="autoMic">Mikrofon beim Öffnen automatisch starten</label></div>
     <div class="field"><label class="sw"><input type="checkbox" id="eco">Stromsparmodus (weniger Bilder pro Sekunde, schlichtere runde Ansicht)</label></div>
     <div class="field"><label for="mode">Modus</label><select id="mode"><option value="inst">Instrument (grün bei ±5 Cent)</option><option value="voice">Gesang (grün bei ±10 Cent, ruhiger)</option></select></div>
     <div class="field"><label for="recSave">Aufnahmen speichern</label><select id="recSave"><option value="sitzung">nur bis die Seite geschlossen wird</option><option value="geraet">auf diesem Gerät behalten</option><option value="teilen">nach jeder Aufnahme teilen (z. B. in Dateien, iCloud)</option><option value="laden">automatisch herunterladen</option></select></div>
@@ -1321,7 +1322,16 @@ function loop(now){raf=0;if(!needLoop())return;raf=requestAnimationFrame(loop);
 setInterval(wake,250);
 addEventListener('hashchange',()=>setTimeout(()=>{draw();drawPV()},30));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else{hidAt=0;wake()}});
-setInterval(()=>{if(hidAt&&stream&&!rec&&Date.now()-hidAt>120000){stopAll();setSrc('Mikrofon pausiert (Hintergrund)')}},15000);
+let micPaused=false;
+setInterval(()=>{if(hidAt&&stream&&!rec&&Date.now()-hidAt>120000){stopAll();micPaused=true;setSrc('Mikrofon pausiert (Hintergrund)')}},15000);
+/* Mikrofon beim Öffnen automatisch starten. iPhone/iPad erlauben den Ton erst nach einer ersten Berührung: dann genügt ein Tipp irgendwo. */
+function unlockAudio(){if(!ctx||ctx.state==='running')return;const go=()=>{if(ctx)ctx.resume().then(()=>{wake();const t=document.querySelector('.toast');if(t)t.hidden=true});document.removeEventListener('pointerdown',go,true);document.removeEventListener('keydown',go,true)};
+  document.addEventListener('pointerdown',go,true);document.addEventListener('keydown',go,true);setTimeout(()=>{if(ctx&&ctx.state!=='running')toast('Tippe einmal irgendwo hin – dann misst das Mikrofon')},400)}
+async function autoMic(){if(st.autoMic===false||stream||document.hidden)return;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+  const ok=await startMic();if(ok)unlockAudio()}
+$('autoMic').checked=st.autoMic!==false;$('autoMic').onchange=e=>{st.autoMic=e.target.checked;save();if(st.autoMic)autoMic()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&micPaused&&st.autoMic!==false){micPaused=false;autoMic()}});
+setTimeout(autoMic,300);
 $('eco').checked=!!st.eco;$('eco').onchange=e=>{st.eco=e.target.checked;save();parts=[];draw()};
 draw();wake();
 }
